@@ -9,7 +9,7 @@ export class WeeView extends BaseView {
   }
 
   async get(data, extras) {
-    data.header = "Poop";
+    data.header = "Wee";
 
     return super.get(data, extras);
   }

@@ -15,7 +15,7 @@ export class Log extends Model {
 
   constructor(
     { id, endTime, startTime, type, notes, isDuration = false },
-    key
+    key,
   ) {
     super(key);
 

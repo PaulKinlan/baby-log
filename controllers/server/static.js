@@ -13,7 +13,16 @@ async function get(url) {
   // Fall through the list of paths.
   for (let currentPath of staticPaths) {
     // Don't allow the path out of the root.
-    const hostedFile = path.join(currentPath, pathname);
+    const resolvedRoot = path.resolve(currentPath);
+    const relativePathname = pathname.replace(/^\/+/, "");
+    const hostedFile = path.resolve(resolvedRoot, relativePathname);
+
+    if (
+      hostedFile !== resolvedRoot &&
+      !hostedFile.startsWith(resolvedRoot + path.sep)
+    ) {
+      continue;
+    }
 
     try {
       return await readFile(hostedFile);
@@ -24,7 +33,7 @@ async function get(url) {
         currentPath,
         hostedFile,
         staticPaths,
-        url
+        url,
       );
       continue;
     }
@@ -40,7 +49,7 @@ export class StaticController extends Controller {
   constructor(paths) {
     super();
 
-    staticPaths = [...paths, "./"];
+    staticPaths = [...paths];
   }
 
   async get(url) {

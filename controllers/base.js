@@ -31,7 +31,7 @@ export class BaseController extends Controller {
 
   async get(url, id) {
     // Get the Data.
-    const model = await this.Model.get(parseInt(id, 10));
+    let model = await this.Model.get(parseInt(id, 10));
     const extras = { notFound: false };
 
     if (!!model == false) {
@@ -74,6 +74,17 @@ export class BaseController extends Controller {
     return this.redirect(redirectTo || this.constructor.route);
   }
 
+  extractValues(formData) {
+    const values = {};
+
+    for (let key of formData.keys()) {
+      if (key === "return-url") continue;
+      values[key] = formData.get(key);
+    }
+
+    return values;
+  }
+
   async put(url, id, request) {
     // Get the Data.
     let model = await this.Model.get(parseInt(id, 10));
@@ -82,20 +93,14 @@ export class BaseController extends Controller {
 
     const formData = await getFormData(request);
     const redirectTo = formData.get("return-url");
-
-    const values = {};
-
-    for (let key of formData.keys()) {
-      if (key === "return-url") continue;
-      values[key] = formData.get(key);
-    }
+    const values = this.extractValues(formData);
 
     values["startTime"] = new Date(
-      `${values["startDate"]}T${values["startTime"]}`
+      `${values["startDate"]}T${values["startTime"]}`,
     );
     Object.keys(values).forEach((key) => (model[key] = values[key]));
 
-    model.put();
+    await model.put();
 
     return this.redirect(redirectTo || this.constructor.route);
   }
@@ -103,22 +108,16 @@ export class BaseController extends Controller {
   async post(url, request) {
     const formData = await getFormData(request);
     const redirectTo = formData.get("return-url");
-
-    const values = {};
-
-    for (let key of formData.keys()) {
-      if (key === "return-url") continue;
-      values[key] = formData.get(key);
-    }
+    const values = this.extractValues(formData);
 
     values["startTime"] = new Date(
-      `${values["startDate"]}T${values["startTime"]}`
+      `${values["startDate"]}T${values["startTime"]}`,
     );
 
     let model = new this.Model();
     Object.keys(values).forEach((key) => (model[key] = values[key]));
 
-    model.put();
+    await model.put();
 
     return this.redirect(redirectTo || this.constructor.route);
   }

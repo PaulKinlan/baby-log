@@ -103,7 +103,7 @@ class Database {
           } else {
             dbStore = this.db_.createObjectStore(
               storeName,
-              this.stores_[storeName].properties
+              this.stores_[storeName].properties,
             );
           }
 

@@ -92,7 +92,7 @@ export class Model {
       DatabaseInstance()
         // Do the query.
         .then((db) =>
-          db.getAll(this.storeName, index, { filter, order, cmpFunc })
+          db.getAll(this.storeName, index, { filter, order, cmpFunc }),
         )
 
         // Wrap all the results in the correct class.
@@ -129,6 +129,10 @@ export class Model {
    * value's key is set then the object is updated.
    */
   static put(value) {
+    if (hasSupport() === false) {
+      return Promise.resolve(value);
+    }
+
     if (this instanceof Model)
       Promise.reject("Can't call put on Model directly. Inherit first.");
 
@@ -155,6 +159,10 @@ export class Model {
   }
 
   static deleteAll() {
+    if (hasSupport() === false) {
+      return Promise.resolve();
+    }
+
     if (this instanceof Model)
       Promise.reject("Can't call deleteAll on Model directly. Inherit first.");
 
@@ -172,6 +180,10 @@ export class Model {
   }
 
   static delete(value) {
+    if (hasSupport() === false) {
+      return Promise.resolve();
+    }
+
     if (this instanceof Model)
       Promise.reject("Can't call delete on Model directly. Inherit first.");
 

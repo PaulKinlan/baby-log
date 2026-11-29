@@ -1,5 +1,6 @@
 import { BaseView } from "./base.js";
 import html from "./lib/florawg.js";
+import { DEFAULT_POOP_COLOR } from "../models/poop.js";
 
 export class PoopView extends BaseView {
   async getAll(data, extras) {
@@ -19,7 +20,14 @@ export class PoopView extends BaseView {
     data.header = "Add a Poop";
 
     extras.fieldsTemplates = html`<div>
-      <label for="color">Colour: <input type="color" name="color" /></label>
+      <label for="color"
+        >Colour:
+        <input
+          type="color"
+          id="color"
+          name="color"
+          value="${data.color || DEFAULT_POOP_COLOR}"
+      /></label>
     </div>`;
 
     return super.create(data, extras);
@@ -33,9 +41,10 @@ export class PoopView extends BaseView {
         >Colour:
         <input
           type="color"
+          id="color"
           form="editForm"
           name="color"
-          value="${!!data.color ? data.color : ""}"
+          value="${data.color || DEFAULT_POOP_COLOR}"
       /></label>
     </div>`;
 

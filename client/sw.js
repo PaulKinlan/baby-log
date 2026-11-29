@@ -27,19 +27,19 @@ const app = new App();
 
 app.registerRoute(
   IndexController.route,
-  new IndexController(new IndexView(), Log)
+  new IndexController(new IndexView(), Log),
 );
 app.registerRoute(
   FeedController.route,
-  new FeedController(new FeedView(), Feed)
+  new FeedController(new FeedView(), Feed),
 );
 app.registerRoute(
   SleepController.route,
-  new SleepController(new SleepView(), Sleep)
+  new SleepController(new SleepView(), Sleep),
 );
 app.registerRoute(
   PoopController.route,
-  new PoopController(new PoopView(), Poop)
+  new PoopController(new PoopView(), Poop),
 );
 app.registerRoute(WeeController.route, new WeeController(new WeeView(), Wee));
 app.registerRoute(StaticController.route, new StaticController());
@@ -79,7 +79,7 @@ self.onfetch = (event) => {
             },
           };
           return new Response(ex.toString(), options);
-        })
+        }),
     );
   }
 
@@ -91,17 +91,20 @@ self.oninstall = (event) => {
   event.waitUntil(
     caches.open(version).then((cache) => {
       return cache.addAll(Object.values(assets));
-    })
+    }),
   );
   self.skipWaiting();
 };
 
 self.onactivate = (event) => {
-  const result = clients.claim()
-    .then(_ => caches.keys())
-    .then(cacheKeys => {
+  const result = clients
+    .claim()
+    .then((_) => caches.keys())
+    .then((cacheKeys) => {
       if (!!cacheKeys) {
-        const cachesToDelete = cacheKeys.filter(cacheKey => cacheKey != version).map(cacheKey => caches.delete(cacheKey));
+        const cachesToDelete = cacheKeys
+          .filter((cacheKey) => cacheKey != version)
+          .map((cacheKey) => caches.delete(cacheKey));
         return Promise.all(cachesToDelete);
       }
     });

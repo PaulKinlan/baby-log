@@ -2,6 +2,7 @@ import { head } from "./partials/head.js";
 import { body } from "./partials/body.js";
 import html from "./lib/florawg.js";
 import { aggregate } from "./helpers/aggregate.js";
+import { sanitize } from "./helpers/sanitize.js";
 import { assets } from "../assets.js";
 import { correctISOTime, getDate, getTime } from "./helpers/timezone.js";
 
@@ -10,10 +11,6 @@ if ("navigator" in globalThis === false) {
     language: "en-GB",
   };
 }
-
-const sanitize = (input = "") => {
-  return input.replace("<", "&lt;").replace(">", "&gt;");
-};
 
 export class DurationBaseView {
   async getAll(data, extras) {
@@ -43,17 +40,24 @@ export class DurationBaseView {
               />`
             : ""}
           <div>
-            Start time: ${data.startTime.toLocaleString(lang, options)}
+            Start time:
+            ${extras.notFound == false && data.startTime
+              ? data.startTime.toLocaleString(lang, options)
+              : ""}
           </div>
           <div>
             End time:
             ${!!data.endTime ? data.endTime.toLocaleString(lang, options) : ""}
-          </div>`
-      )
+          </div>`,
+      ),
     )}`;
   }
 
   async create(data, extras) {
+    const nowLocal = correctISOTime(new Date());
+    const startDate = getDate(nowLocal);
+    const startTime = getTime(nowLocal);
+
     return html`${head(
       data,
       body(
@@ -66,17 +70,22 @@ export class DurationBaseView {
                 >Start time:
                 <input
                   type="date"
+                  id="startDate"
                   name="startDate"
                   pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
                   placeholder="YYYY-MM-DD"
-                  value="${getDate(correctISOTime(new Date()))}"
+                  required
+                  value="${startDate}"
                 />
                 <input
                   type="time"
+                  id="startTime"
                   name="startTime"
+                  aria-label="Start time"
                   pattern="[0-9]{2}:[0-9]{2}"
                   placeholder="HH:MM"
-                  value="${getTime(correctISOTime(new Date()))}"
+                  required
+                  value="${startTime}"
                 />
               </label>
             </div>
@@ -85,13 +94,17 @@ export class DurationBaseView {
                 >End time:
                 <input
                   type="date"
+                  id="endDate"
                   name="endDate"
                   pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
                   placeholder="YYYY-MM-DD"
+                  min="${startDate}"
                 />
                 <input
                   type="time"
+                  id="endTime"
                   name="endTime"
+                  aria-label="End time"
                   pattern="[0-9]{2}:[0-9]{2}"
                   placeholder="HH:MM"
                 />
@@ -99,19 +112,32 @@ export class DurationBaseView {
             </div>
             <div class="notes">
               <label for="notes"
-                >Notes: <textarea name="notes"></textarea>
+                >Notes: <textarea id="notes" name="notes"></textarea>
               </label>
             </div>
             <div class="controls">
               <input type="submit" value="Save" />
             </div>
           </form>
-        </div>`
-      )
+        </div>`,
+      ),
     )}`;
   }
 
   async edit(data, extras) {
+    const startLocal = correctISOTime(
+      extras.notFound == false ? data.startTime : undefined,
+    );
+    const endLocal = correctISOTime(
+      extras.notFound == false ? data.endTime || new Date() : undefined,
+    );
+    const startDate = getDate(startLocal);
+    const startTime = getTime(startLocal);
+    const endDate = getDate(endLocal);
+    const endTime = getTime(endLocal);
+    const endTimeMin =
+      startDate && endDate && startDate === endDate ? startTime : undefined;
+
     return html`${head(
       data,
       body(
@@ -128,6 +154,7 @@ export class DurationBaseView {
               method="POST"
               id="deleteForm"
               action="/${data.type}s/${data.id}/delete"
+              data-confirm="Are you sure you want to delete this ${data.type}?"
             >
               <input
                 type="hidden"
@@ -152,23 +179,20 @@ export class DurationBaseView {
                   >Start time:
                   <input
                     type="date"
+                    id="startDate"
                     name="startDate"
                     form="editForm"
-                    value="${getDate(
-                      correctISOTime(
-                        extras.notFound == false ? data.startTime : undefined
-                      )
-                    )}"
+                    required
+                    value="${startDate}"
                   />
                   <input
                     type="time"
+                    id="startTime"
                     name="startTime"
+                    aria-label="Start time"
                     form="editForm"
-                    value="${getTime(
-                      correctISOTime(
-                        extras.notFound == false ? data.startTime : undefined
-                      )
-                    )}"
+                    required
+                    value="${startTime}"
                   />
                 </label>
               </div>
@@ -177,49 +201,51 @@ export class DurationBaseView {
                   >End time:
                   <input
                     type="date"
+                    id="endDate"
                     name="endDate"
                     form="editForm"
-                    value="${getDate(
-                      correctISOTime(
-                        extras.notFound == false
-                          ? data.endTime || new Date()
-                          : undefined
-                      )
-                    )}"
+                    min="${startDate}"
+                    value="${endDate}"
                   />
                   <input
                     type="time"
+                    id="endTime"
                     name="endTime"
+                    aria-label="End time"
                     form="editForm"
-                    value="${getTime(
-                      correctISOTime(
-                        extras.notFound == false
-                          ? data.endTime || new Date()
-                          : undefined
-                      )
-                    )}"
+                    min="${endTimeMin}"
+                    value="${endTime}"
                   />
                 </label>
               </div>
               <div class="notes">
                 <label for="notes"
                   >Notes:
-                  <textarea form="editForm" name="notes">
+                  <textarea id="notes" form="editForm" name="notes">
 ${sanitize(data.notes)}</textarea
                   >
                 </label>
               </div>
               <div>
                 <div class="controls">
-                  <button form="deleteForm" class="delete">
-                    <img src="${assets["/images/icons/ui/delete_24px.svg"]}" />
+                  <button
+                    type="submit"
+                    form="deleteForm"
+                    class="delete"
+                    title="Delete ${data.type}"
+                    aria-label="Delete ${data.type}"
+                  >
+                    <img
+                      src="${assets["/images/icons/ui/delete_24px.svg"]}"
+                      alt=""
+                    />
                   </button>
                   <input type="submit" form="editForm" value="Save" />
                 </div>
               </div>
             </div>
-          </div>`
-      )
+          </div>`,
+      ),
     )}`;
   }
 }

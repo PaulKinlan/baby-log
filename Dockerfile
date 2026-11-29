@@ -1,6 +1,6 @@
-# Use the official lightweight Node.js 14 image.
+# Use the official lightweight Node.js 22 image.
 # https://hub.docker.com/_/node
-FROM node:14-alpine3.10
+FROM node:22-alpine
 
 # Create and change to the app directory.
 WORKDIR /usr/src/app
@@ -11,7 +11,7 @@ WORKDIR /usr/src/app
 COPY package*.json ./
 
 # Install production dependencies.
-RUN npm install --only=production
+RUN npm ci --omit=dev
 
 # Copy local code to the container image.
 COPY . .

@@ -26,7 +26,7 @@ export default function URLResolverPlugin(assets) {
             dir,
             `${hasha.fromFileSync(`client${file}`, {
               algorithm: "md5",
-            })}.${name}`
+            })}.${name}`,
           ),
           source: contents,
         });
