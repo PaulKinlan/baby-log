@@ -48,7 +48,15 @@ class Controller {
   }
 
   redirect(url) {
-    return Response.redirect(url, "302");
+    if (typeof self !== "undefined" && self.location) {
+      return Response.redirect(new URL(url, self.location.href).href, 302);
+    }
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: url,
+      },
+    });
   }
 
   create(url) {
@@ -149,7 +157,7 @@ class BaseController extends Controller {
 
   async get(url, id) {
     // Get the Data.
-    const model = await this.Model.get(parseInt(id, 10));
+    let model = await this.Model.get(parseInt(id, 10));
     const extras = { notFound: false };
 
     if (!!model == false) {
@@ -192,6 +200,17 @@ class BaseController extends Controller {
     return this.redirect(redirectTo || this.constructor.route);
   }
 
+  extractValues(formData) {
+    const values = {};
+
+    for (let key of formData.keys()) {
+      if (key === "return-url") continue;
+      values[key] = formData.get(key);
+    }
+
+    return values;
+  }
+
   async put(url, id, request) {
     // Get the Data.
     let model = await this.Model.get(parseInt(id, 10));
@@ -200,20 +219,14 @@ class BaseController extends Controller {
 
     const formData = await getFormData(request);
     const redirectTo = formData.get("return-url");
-
-    const values = {};
-
-    for (let key of formData.keys()) {
-      if (key === "return-url") continue;
-      values[key] = formData.get(key);
-    }
+    const values = this.extractValues(formData);
 
     values["startTime"] = new Date(
-      `${values["startDate"]}T${values["startTime"]}`
+      `${values["startDate"]}T${values["startTime"]}`,
     );
     Object.keys(values).forEach((key) => (model[key] = values[key]));
 
-    model.put();
+    await model.put();
 
     return this.redirect(redirectTo || this.constructor.route);
   }
@@ -221,26 +234,58 @@ class BaseController extends Controller {
   async post(url, request) {
     const formData = await getFormData(request);
     const redirectTo = formData.get("return-url");
-
-    const values = {};
-
-    for (let key of formData.keys()) {
-      if (key === "return-url") continue;
-      values[key] = formData.get(key);
-    }
+    const values = this.extractValues(formData);
 
     values["startTime"] = new Date(
-      `${values["startDate"]}T${values["startTime"]}`
+      `${values["startDate"]}T${values["startTime"]}`,
     );
 
     let model = new this.Model();
     Object.keys(values).forEach((key) => (model[key] = values[key]));
 
-    model.put();
+    await model.put();
 
     return this.redirect(redirectTo || this.constructor.route);
   }
 }
+
+const validateAndParseTimes = (values) => {
+  const startTime = new Date(`${values["startDate"]}T${values["startTime"]}`);
+  if (Number.isNaN(startTime.getTime())) {
+    return { error: "Start time is invalid." };
+  }
+
+  const hasEndDate = Boolean(values["endDate"]);
+  const hasEndTime = Boolean(values["endTime"]);
+  if (hasEndDate !== hasEndTime) {
+    return {
+      error:
+        "Both end date and end time are required when specifying an end time.",
+    };
+  }
+
+  let endTime;
+  if (hasEndDate && hasEndTime) {
+    endTime = new Date(`${values["endDate"]}T${values["endTime"]}`);
+    if (Number.isNaN(endTime.getTime())) {
+      return { error: "End time is invalid." };
+    }
+    if (endTime < startTime) {
+      return { error: "End time cannot be before start time." };
+    }
+  }
+
+  return { startTime, endTime };
+};
+
+const validationErrorResponse = (message) =>
+  new Response(
+    `<!DOCTYPE html><html lang="en"><head><title>Invalid Entry</title></head><body><p role="alert">${message}</p></body></html>`,
+    {
+      status: 400,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    },
+  );
 
 class DurationController extends BaseController {
   static get route() {
@@ -248,27 +293,22 @@ class DurationController extends BaseController {
   }
 
   async post(url, request) {
-    const values = {};
     const formData = await getFormData(request);
     const redirectTo = formData.get("return-url");
+    const values = this.extractValues(formData);
 
-    for (let key of formData.keys()) {
-      if (key === "return-url") continue;
-      values[key] = formData.get(key);
+    const parsed = validateAndParseTimes(values);
+    if (parsed.error) {
+      return validationErrorResponse(parsed.error);
     }
 
-    values["startTime"] = new Date(
-      `${values["startDate"]}T${values["startTime"]}`
-    );
-    values["endTime"] =
-      !!values["endDate"] && !!values["endTime"]
-        ? new Date(`${values["endDate"]}T${values["endTime"]}`)
-        : undefined;
+    values["startTime"] = parsed.startTime;
+    values["endTime"] = parsed.endTime;
 
     let model = new this.Model();
     Object.keys(values).forEach((key) => (model[key] = values[key]));
 
-    model.put();
+    await model.put();
 
     return this.redirect(redirectTo || this.constructor.route);
   }
@@ -277,26 +317,23 @@ class DurationController extends BaseController {
     // Get the Data.
     const model = await this.Model.get(parseInt(id, 10));
 
-    const values = {};
+    if (!!model == false) throw new NotFoundException(`${id} not found`);
+
     const formData = await getFormData(request);
     const redirectTo = formData.get("return-url");
+    const values = this.extractValues(formData);
 
-    for (let key of formData.keys()) {
-      if (key === "return-url") continue;
-      values[key] = formData.get(key);
+    const parsed = validateAndParseTimes(values);
+    if (parsed.error) {
+      return validationErrorResponse(parsed.error);
     }
 
-    values["startTime"] = new Date(
-      `${values["startDate"]}T${values["startTime"]}`
-    );
-    values["endTime"] =
-      !!values["endDate"] && !!values["endTime"]
-        ? new Date(`${values["endDate"]}T${values["endTime"]}`)
-        : undefined;
+    values["startTime"] = parsed.startTime;
+    values["endTime"] = parsed.endTime;
 
     Object.keys(values).forEach((key) => (model[key] = values[key]));
 
-    model.put();
+    await model.put();
 
     return this.redirect(redirectTo || this.constructor.route);
   }
@@ -433,14 +470,14 @@ var html = async (strings, ...values) => {
   });
 };
 
-const assets = {"/manifest.json":"/007a0450ca77bb9b0e33f1a57a482ca4.manifest.json","/styles/main.css":"/styles/1fdd0dd17a5342d89e8e3b29e115be72.main.css","/images/icons/log/res/mipmap-hdpi/log.png":"/images/icons/log/res/mipmap-hdpi/7f5ddb2fa48dee066e11616aa12e8e23.log.png","/images/icons/ui/edit_24px.svg":"/images/icons/ui/552fcd66ad801255e07d7753c5b8a0d6.edit_24px.svg","/images/icons/ui/delete_24px.svg":"/images/icons/ui/ef23de4f7b0f03ca043c5503aae6ba51.delete_24px.svg","/images/icons/ui/logo.svg":"/images/icons/ui/f5f85afdb8ce4435ade5bd215d152e75.logo.svg","/images/icons/ui/remove_white_18dp.svg":"/images/icons/ui/7e8dbbeeffe7094cb2687673eecdbd5d.remove_white_18dp.svg","/images/icons/ui/add_white_18dp.svg":"/images/icons/ui/6f5fbe37367574efef3eefce6dfff3ef.add_white_18dp.svg","/images/icons/feed/res/mipmap-xxhdpi/feed.png":"/images/icons/feed/res/mipmap-xxhdpi/faabd3c7cf0f36899885540413343c1b.feed.png","/images/icons/wee/res/mipmap-xxhdpi/wee.png":"/images/icons/wee/res/mipmap-xxhdpi/58beedcd5f7c5142f758a827b12e31b4.wee.png","/images/icons/poop/res/mipmap-xxhdpi/poop.png":"/images/icons/poop/res/mipmap-xxhdpi/ac941f024144be78de74ac1c38a565e6.poop.png","/images/icons/sleep/res/mipmap-xxhdpi/sleep.png":"/images/icons/sleep/res/mipmap-xxhdpi/c99d1fc60d972f9b0979889b2554f917.sleep.png"};
+const assets = {"/manifest.json":"/007a0450ca77bb9b0e33f1a57a482ca4.manifest.json","/styles/main.css":"/styles/c0c91cd243a3ab4ba7d71449ef9d6fb8.main.css","/images/icons/log/res/mipmap-hdpi/log.png":"/images/icons/log/res/mipmap-hdpi/7f5ddb2fa48dee066e11616aa12e8e23.log.png","/images/icons/ui/edit_24px.svg":"/images/icons/ui/552fcd66ad801255e07d7753c5b8a0d6.edit_24px.svg","/images/icons/ui/delete_24px.svg":"/images/icons/ui/ef23de4f7b0f03ca043c5503aae6ba51.delete_24px.svg","/images/icons/ui/logo.svg":"/images/icons/ui/f5f85afdb8ce4435ade5bd215d152e75.logo.svg","/images/icons/ui/remove_white_18dp.svg":"/images/icons/ui/7e8dbbeeffe7094cb2687673eecdbd5d.remove_white_18dp.svg","/images/icons/ui/add_white_18dp.svg":"/images/icons/ui/6f5fbe37367574efef3eefce6dfff3ef.add_white_18dp.svg","/images/icons/feed/res/mipmap-xxhdpi/feed.png":"/images/icons/feed/res/mipmap-xxhdpi/faabd3c7cf0f36899885540413343c1b.feed.png","/images/icons/wee/res/mipmap-xxhdpi/wee.png":"/images/icons/wee/res/mipmap-xxhdpi/58beedcd5f7c5142f758a827b12e31b4.wee.png","/images/icons/poop/res/mipmap-xxhdpi/poop.png":"/images/icons/poop/res/mipmap-xxhdpi/ac941f024144be78de74ac1c38a565e6.poop.png","/images/icons/sleep/res/mipmap-xxhdpi/sleep.png":"/images/icons/sleep/res/mipmap-xxhdpi/c99d1fc60d972f9b0979889b2554f917.sleep.png"};
 
 const head = (data, body) => {
   return html`<!doctype html><html lang="en"><head><title>Baby Logger</title><script src="/client.js" type="module" defer="defer"></script><link rel="stylesheet" href="${assets["/styles/main.css"]}"><link rel="manifest" href="${assets["/manifest.json"]}"><meta name="viewport" content="width=device-width"><meta name="description" content="Akachan is a baby activity logger. It let's you track when your baby has slept, eaten, wee'd or pooped."><link rel="shortcut icon" href="${assets["/images/icons/log/res/mipmap-hdpi/log.png"]}"></head>${body}</html>`;
 };
 
 const body = (data, items) => {
-  return html`<header class="${data.type.toLowerCase()}"><img src="${assets["/images/icons/ui/logo.svg"]}" alt=""><nav><a href="/" class="all" title="View all activities">All</a> <a href="/feeds" class="feed" title="View all feeds">Feeds</a> <a href="/sleeps" class="sleep" title="View all sleeps">Sleeps</a> <a href="/poops" class="poop" title="View all poops">Poops</a> <a href="/wees" class="wee" title="View all wees">Wees</a></nav></header><main><header><h2>${data.header}</h2></header><section>${items}</section></main><footer><nav id="add-nav"><a href="/feeds/new" title="Add a feed">🍼</a> <a href="/sleeps/new" title="Add a Sleep">💤</a> <a href="/poops/new" title="Add a Poop">💩</a> <a href="/wees/new" title="Add a Wee">⛲️</a></nav><a href="#remove-nav"><img src="${assets["/images/icons/ui/remove_white_18dp.svg"]}" alt=""></a><a href="#add-nav" title="Add"><img src="${assets["/images/icons/ui/add_white_18dp.svg"]}" alt=""></a></footer>`;
+  return html`<header class="${data.type.toLowerCase()}"><img src="${assets["/images/icons/ui/logo.svg"]}" alt=""><nav aria-label="Activity categories"><a href="/" class="all" title="View all activities">All</a> <a href="/feeds" class="feed" title="View all feeds">Feeds</a> <a href="/sleeps" class="sleep" title="View all sleeps">Sleeps</a> <a href="/poops" class="poop" title="View all poops">Poops</a> <a href="/wees" class="wee" title="View all wees">Wees</a></nav></header><main><header><h2>${data.header}</h2></header><section>${items}</section></main><footer><nav id="add-nav" aria-label="Add activity"><a href="/feeds/new" title="Add a feed" aria-label="Add a feed">🍼</a> <a href="/sleeps/new" title="Add a Sleep" aria-label="Add a Sleep">💤</a> <a href="/poops/new" title="Add a Poop" aria-label="Add a Poop">💩</a> <a href="/wees/new" title="Add a Wee" aria-label="Add a Wee">⛲️</a></nav><a href="#remove-nav" title="Close" aria-label="Close add menu"><img src="${assets["/images/icons/ui/remove_white_18dp.svg"]}" alt=""></a><a href="#add-nav" title="Add" aria-label="Add activity"><img src="${assets["/images/icons/ui/add_white_18dp.svg"]}" alt=""></a></footer>`;
 };
 
 if ("navigator" in globalThis === false)
@@ -477,12 +514,12 @@ const aggregate = (items, extras) => {
         templates.push(
           html`<div>${Object.entries(dayAggregate)
               .map(([key, value]) => `${value} ${key}${value > 1 ? "s" : ""}`)
-              .join(", ")}</div>`
+              .join(", ")}</div>`,
         );
         templates.push(
           html`<div>${Object.entries(timeAggregate)
               .map(([key, value]) => `${calculateDuration(value)} ${key}ing`)
-              .join(", ")}</div>`
+              .join(", ")}</div>`,
         );
 
         dayAggregate = {};
@@ -500,38 +537,56 @@ const aggregate = (items, extras) => {
       timeAggregate[item.type] += item.duration;
     }
 
-    templates.push(html`<div class="row"><img src="${assets[
-          `/images/icons/${item.type}/res/mipmap-xxhdpi/${item.type}.png`
-        ]}" alt="${item.type}"><span>${item.startTime.toLocaleTimeString(navigator.language, {
-          hour: "numeric",
-          minute: "numeric",
-        })} ${item.isDuration
-          ? `- ${calculateDuration(item.duration)} ${
-              item.hasFinished === false ? `(Still ${item.type}ing)` : ``
-            } `
-          : ``} </span><a href="/${item.type}s/${item.id}/edit" class="edit row" title="Edit ${item.type} (${item.startTime})"><img src="${assets["/images/icons/ui/edit_24px.svg"]}"></a><button class="delete row" form="deleteForm${item.id}"><img src="${assets["/images/icons/ui/delete_24px.svg"]}"></button><form id="deleteForm${item.id}" class="deleteForm" method="POST" action="/${item.type}s/${item.id}/delete"><input type="hidden" name="return-url" value="${extras.referrer}"></form></div>`);
+    const formattedTime = item.startTime.toLocaleTimeString(lang, {
+      hour: "numeric",
+      minute: "numeric",
+    });
+
+    templates.push(
+      html`<div class="row"><img src="${assets[
+            `/images/icons/${item.type}/res/mipmap-xxhdpi/${item.type}.png`
+          ]}" alt="${item.type}"><span>${formattedTime} ${item.isDuration
+            ? `- ${calculateDuration(item.duration)} ${
+                item.hasFinished === false ? `(Still ${item.type}ing)` : ``
+              } `
+            : ``} </span><a href="/${item.type}s/${item.id}/edit" class="edit row" title="Edit ${item.type} (${item.startTime})" aria-label="Edit ${item.type} (${formattedTime})"><img src="${assets["/images/icons/ui/edit_24px.svg"]}" alt=""></a><button type="submit" class="delete row" form="deleteForm${item.id}" title="Delete ${item.type}" aria-label="Delete ${item.type} (${formattedTime})"><img src="${assets["/images/icons/ui/delete_24px.svg"]}" alt=""></button><form id="deleteForm${item.id}" class="deleteForm" method="POST" action="/${item.type}s/${item.id}/delete" data-confirm="Are you sure you want to delete this ${item.type}?"><input type="hidden" name="return-url" value="${extras.referrer}"></form></div>`,
+    );
   }
   // Add a final aggregate.
   templates.push(
     html`<div>${Object.entries(dayAggregate)
         .map(([key, value]) => `${value} ${key}${value > 1 ? "s" : ""}`)
-        .join(", ")}</div>`
+        .join(", ")}</div>`,
   );
   templates.push(
     html`<div>${Object.entries(timeAggregate)
         .map(([key, value]) => `${calculateDuration(value)} ${key}ing`)
-        .join(", ")}</div>`
+        .join(", ")}</div>`,
   );
 
   return templates;
+};
+
+const sanitize = (input = "") => {
+  return String(input)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 };
 
 const correctISOTime = (date) => {
   if (!!date == false) {
     return;
   }
-  const tzoffset = new Date().getTimezoneOffset() * 60000;
-  return new Date(date - tzoffset).toISOString().replace(/:(\d+).(\d+)Z$/, "");
+  const parsed = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(parsed.getTime())) {
+    return;
+  }
+  const tzoffset = parsed.getTimezoneOffset() * 60000;
+  return new Date(parsed - tzoffset)
+    .toISOString()
+    .replace(/:(\d+).(\d+)Z$/, "");
 };
 
 const getDate = (date) => {
@@ -540,6 +595,9 @@ const getDate = (date) => {
   }
 
   if (date instanceof Date === false) date = new Date(date);
+  if (Number.isNaN(date.getTime())) {
+    return;
+  }
   return `${date.getFullYear()}-${(date.getMonth() + 1)
     .toString()
     .padStart(2, 0)}-${date.getDate().toString().padStart(2, 0)}`;
@@ -551,6 +609,9 @@ const getTime = (date) => {
   }
 
   if (date instanceof Date === false) date = new Date(date);
+  if (Number.isNaN(date.getTime())) {
+    return;
+  }
   return `${date
     .getHours()
     .toString()
@@ -562,10 +623,6 @@ if ("navigator" in globalThis === false) {
     language: "en-GB",
   };
 }
-
-const sanitize = (input = "") => {
-  return input.replace("<", "&lt;").replace(">", "&gt;");
-};
 
 class DurationBaseView {
   async getAll(data, extras) {
@@ -589,51 +646,50 @@ class DurationBaseView {
         data,
         html`${extras.notFound
             ? html`<input type="hidden" name="data-loaded" value="${!!extras.notFound === false}">`
-            : ""}<div>Start time: ${data.startTime.toLocaleString(lang, options)}</div><div>End time: ${!!data.endTime ? data.endTime.toLocaleString(lang, options) : ""}</div>`
-      )
+            : ""}<div>Start time: ${extras.notFound == false && data.startTime
+              ? data.startTime.toLocaleString(lang, options)
+              : ""}</div><div>End time: ${!!data.endTime ? data.endTime.toLocaleString(lang, options) : ""}</div>`,
+      ),
     )}`;
   }
 
   async create(data, extras) {
+    const nowLocal = correctISOTime(new Date());
+    const startDate = getDate(nowLocal);
+    const startTime = getTime(nowLocal);
+
     return html`${head(
       data,
       body(
         data,
-        html`<div class="form"><form method="POST" action="/${data.type}s"><input type="hidden" name="return-url" value="${extras.referrer}"><div><label for="startDate">Start time: <input type="date" name="startDate" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" value="${getDate(correctISOTime(new Date()))}"> <input type="time" name="startTime" pattern="[0-9]{2}:[0-9]{2}" placeholder="HH:MM" value="${getTime(correctISOTime(new Date()))}"></label></div><div><label for="endDate">End time: <input type="date" name="endDate" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD"> <input type="time" name="endTime" pattern="[0-9]{2}:[0-9]{2}" placeholder="HH:MM"></label></div><div class="notes"><label for="notes">Notes: <textarea name="notes"></textarea></label></div><div class="controls"><input type="submit" value="Save"></div></form></div>`
-      )
+        html`<div class="form"><form method="POST" action="/${data.type}s"><input type="hidden" name="return-url" value="${extras.referrer}"><div><label for="startDate">Start time: <input type="date" id="startDate" name="startDate" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" required value="${startDate}"> <input type="time" id="startTime" name="startTime" aria-label="Start time" pattern="[0-9]{2}:[0-9]{2}" placeholder="HH:MM" required value="${startTime}"></label></div><div><label for="endDate">End time: <input type="date" id="endDate" name="endDate" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" min="${startDate}"> <input type="time" id="endTime" name="endTime" aria-label="End time" pattern="[0-9]{2}:[0-9]{2}" placeholder="HH:MM"></label></div><div class="notes"><label for="notes">Notes: <textarea id="notes" name="notes"></textarea></label></div><div class="controls"><input type="submit" value="Save"></div></form></div>`,
+      ),
     )}`;
   }
 
   async edit(data, extras) {
+    const startLocal = correctISOTime(
+      extras.notFound == false ? data.startTime : undefined,
+    );
+    const endLocal = correctISOTime(
+      extras.notFound == false ? data.endTime || new Date() : undefined,
+    );
+    const startDate = getDate(startLocal);
+    const startTime = getTime(startLocal);
+    const endDate = getDate(endLocal);
+    const endTime = getTime(endLocal);
+    const endTimeMin =
+      startDate && endDate && startDate === endDate ? startTime : undefined;
+
     return html`${head(
       data,
       body(
         data,
         html`${extras.notFound
             ? html`<input type="hidden" name="data-loaded" value="${!!extras.notFound === false}">`
-            : ""}<div class="form"><form method="POST" id="deleteForm" action="/${data.type}s/${data.id}/delete"><input type="hidden" name="return-url" value="${extras.referrer}"></form><form method="POST" id="editForm" action="/${data.type}s/${data.id}/edit"><input type="hidden" name="return-url" value="${extras.referrer}"></form><div><div><label for="startDate">Start time: <input type="date" name="startDate" form="editForm" value="${getDate(
-                      correctISOTime(
-                        extras.notFound == false ? data.startTime : undefined
-                      )
-                    )}"> <input type="time" name="startTime" form="editForm" value="${getTime(
-                      correctISOTime(
-                        extras.notFound == false ? data.startTime : undefined
-                      )
-                    )}"></label></div><div><label for="endDate">End time: <input type="date" name="endDate" form="editForm" value="${getDate(
-                      correctISOTime(
-                        extras.notFound == false
-                          ? data.endTime || new Date()
-                          : undefined
-                      )
-                    )}"> <input type="time" name="endTime" form="editForm" value="${getTime(
-                      correctISOTime(
-                        extras.notFound == false
-                          ? data.endTime || new Date()
-                          : undefined
-                      )
-                    )}"></label></div><div class="notes"><label for="notes">Notes: <textarea form="editForm" name="notes">
-${sanitize(data.notes)}</textarea></label></div><div><div class="controls"><button form="deleteForm" class="delete"><img src="${assets["/images/icons/ui/delete_24px.svg"]}"></button> <input type="submit" form="editForm" value="Save"></div></div></div></div>`
-      )
+            : ""}<div class="form"><form method="POST" id="deleteForm" action="/${data.type}s/${data.id}/delete" data-confirm="Are you sure you want to delete this ${data.type}?"><input type="hidden" name="return-url" value="${extras.referrer}"></form><form method="POST" id="editForm" action="/${data.type}s/${data.id}/edit"><input type="hidden" name="return-url" value="${extras.referrer}"></form><div><div><label for="startDate">Start time: <input type="date" id="startDate" name="startDate" form="editForm" required value="${startDate}"> <input type="time" id="startTime" name="startTime" aria-label="Start time" form="editForm" required value="${startTime}"></label></div><div><label for="endDate">End time: <input type="date" id="endDate" name="endDate" form="editForm" min="${startDate}" value="${endDate}"> <input type="time" id="endTime" name="endTime" aria-label="End time" form="editForm" min="${endTimeMin}" value="${endTime}"></label></div><div class="notes"><label for="notes">Notes: <textarea id="notes" form="editForm" name="notes">
+${sanitize(data.notes)}</textarea></label></div><div><div class="controls"><button type="submit" form="deleteForm" class="delete" title="Delete ${data.type}" aria-label="Delete ${data.type}"><img src="${assets["/images/icons/ui/delete_24px.svg"]}" alt=""></button> <input type="submit" form="editForm" value="Save"></div></div></div></div>`,
+      ),
     )}`;
   }
 }
@@ -692,40 +748,37 @@ class BaseView {
         data,
         html`${extras.notFound
             ? html`<input type="hidden" name="data-loaded" value="${!!extras.notFound === false}">`
-            : ""}<div>Start time: ${extras.notFound == false
+            : ""}<div>Start time: ${extras.notFound == false && data.startTime
               ? data.startTime.toLocaleString(lang, options)
-              : ""}</div><div>End time: ${!!data.endTime ? data.endTime.toLocaleString(lang, options) : ""}</div>`
-      )
+              : ""}</div><div>End time: ${!!data.endTime ? data.endTime.toLocaleString(lang, options) : ""}</div>`,
+      ),
     )}`;
   }
 
   async create(data, extras) {
+    const nowLocal = correctISOTime(new Date());
     return html`${head(
       data,
       body(
         data,
-        html`<div class="form"><form method="POST" action="/${data.type}s"><input type="hidden" name="return-url" value="${extras.referrer}"><div><label for="startDate">Start time: <input type="date" name="startDate" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" value="${getDate(correctISOTime(new Date()))}"> <input type="time" name="startTime" pattern="[0-9]{2}:[0-9]{2}" placeholder="HH:MM" value="${getTime(correctISOTime(new Date()))}"></label></div>${!!extras.fieldsTemplates ? extras.fieldsTemplates : undefined}<div class="notes"><label for="notes">Notes:</label> <textarea name="notes"></textarea></div><div class="controls"><input type="submit" value="Save"></div></form></div>`
-      )
+        html`<div class="form"><form method="POST" action="/${data.type}s"><input type="hidden" name="return-url" value="${extras.referrer}"><div><label for="startDate">Start time: <input type="date" id="startDate" name="startDate" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" required value="${getDate(nowLocal)}"> <input type="time" id="startTime" name="startTime" aria-label="Start time" pattern="[0-9]{2}:[0-9]{2}" placeholder="HH:MM" required value="${getTime(nowLocal)}"></label></div>${!!extras.fieldsTemplates ? extras.fieldsTemplates : undefined}<div class="notes"><label for="notes">Notes:</label> <textarea id="notes" name="notes"></textarea></div><div class="controls"><input type="submit" value="Save"></div></form></div>`,
+      ),
     )}`;
   }
 
   async edit(data, extras) {
+    const startLocal = correctISOTime(
+      extras.notFound == false ? data.startTime : undefined,
+    );
     return html`${head(
       data,
       body(
         data,
         html`${extras.notFound
             ? html`<input type="hidden" name="data-loaded" value="${!!extras.notFound === false}">`
-            : ""}<div class="form"><form method="POST" id="deleteForm" action="/${data.type}s/${data.id}/delete"><input type="hidden" name="return-url" value="${extras.referrer}"></form><form method="POST" id="editForm" action="/${data.type}s/${data.id}/edit"><input type="hidden" name="return-url" value="${extras.referrer}"></form><div><div><label for="startDate">Start time: <input type="date" name="startDate" form="editForm" value="${getDate(
-                      correctISOTime(
-                        extras.notFound == false ? data.startTime : undefined
-                      )
-                    )}"> <input type="time" name="startTime" form="editForm" value="${getTime(
-                      correctISOTime(
-                        extras.notFound == false ? data.startTime : undefined
-                      )
-                    )}"></label></div>${!!extras.fieldsTemplates ? extras.fieldsTemplates : undefined}<div class="notes"><label for="notes">Notes:</label> <textarea name="notes"></textarea></div><div class="controls"><button form="deleteForm" class="delete"><img src="${assets["/images/icons/ui/delete_24px.svg"]}"></button> <input type="submit" form="editForm" value="Save"></div></div></div>`
-      )
+            : ""}<div class="form"><form method="POST" id="deleteForm" action="/${data.type}s/${data.id}/delete" data-confirm="Are you sure you want to delete this ${data.type}?"><input type="hidden" name="return-url" value="${extras.referrer}"></form><form method="POST" id="editForm" action="/${data.type}s/${data.id}/edit"><input type="hidden" name="return-url" value="${extras.referrer}"></form><div><div><label for="startDate">Start time: <input type="date" id="startDate" name="startDate" form="editForm" required value="${getDate(startLocal)}"> <input type="time" id="startTime" name="startTime" aria-label="Start time" form="editForm" required value="${getTime(startLocal)}"></label></div>${!!extras.fieldsTemplates ? extras.fieldsTemplates : undefined}<div class="notes"><label for="notes">Notes:</label> <textarea id="notes" form="editForm" name="notes">
+${sanitize(data.notes)}</textarea></div><div class="controls"><button type="submit" form="deleteForm" class="delete" title="Delete ${data.type}" aria-label="Delete ${data.type}"><img src="${assets["/images/icons/ui/delete_24px.svg"]}" alt=""></button> <input type="submit" form="editForm" value="Save"></div></div></div>`,
+      ),
     )}`;
   }
 }
@@ -774,7 +827,7 @@ class WeeView extends BaseView {
   }
 
   async get(data, extras) {
-    data.header = "Poop";
+    data.header = "Wee";
 
     return super.get(data, extras);
   }
@@ -787,37 +840,6 @@ class WeeView extends BaseView {
 
   async edit(data, extras) {
     data.header = "Update a Wee";
-
-    return super.edit(data, extras);
-  }
-}
-
-class PoopView extends BaseView {
-  async getAll(data, extras) {
-    data.type = "Poop";
-    data.header = "Poops";
-
-    return super.getAll(data, extras);
-  }
-
-  async get(data, extras) {
-    data.header = "Poop";
-
-    return super.get(data, extras);
-  }
-
-  async create(data, extras) {
-    data.header = "Add a Poop";
-
-    extras.fieldsTemplates = html`<div><label for="color">Colour: <input type="color" name="color"></label></div>`;
-
-    return super.create(data, extras);
-  }
-
-  async edit(data, extras) {
-    data.header = "Update a Poop";
-
-    extras.fieldsTemplates = html`<div><label for="color">Colour: <input type="color" form="editForm" name="color" value="${!!data.color ? data.color : ""}"></label></div>`;
 
     return super.edit(data, extras);
   }
@@ -1004,7 +1026,7 @@ class Database {
           } else {
             dbStore = this.db_.createObjectStore(
               storeName,
-              this.stores_[storeName].properties
+              this.stores_[storeName].properties,
             );
           }
 
@@ -1278,7 +1300,7 @@ class Model {
       DatabaseInstance()
         // Do the query.
         .then((db) =>
-          db.getAll(this.storeName, index, { filter, order, cmpFunc })
+          db.getAll(this.storeName, index, { filter, order, cmpFunc }),
         )
 
         // Wrap all the results in the correct class.
@@ -1315,6 +1337,10 @@ class Model {
    * value's key is set then the object is updated.
    */
   static put(value) {
+    if (hasSupport() === false) {
+      return Promise.resolve(value);
+    }
+
     if (this instanceof Model)
       Promise.reject("Can't call put on Model directly. Inherit first.");
 
@@ -1341,6 +1367,10 @@ class Model {
   }
 
   static deleteAll() {
+    if (hasSupport() === false) {
+      return Promise.resolve();
+    }
+
     if (this instanceof Model)
       Promise.reject("Can't call deleteAll on Model directly. Inherit first.");
 
@@ -1358,6 +1388,10 @@ class Model {
   }
 
   static delete(value) {
+    if (hasSupport() === false) {
+      return Promise.resolve();
+    }
+
     if (this instanceof Model)
       Promise.reject("Can't call delete on Model directly. Inherit first.");
 
@@ -1392,7 +1426,7 @@ class Log extends Model {
 
   constructor(
     { id, endTime, startTime, type, notes, isDuration = false },
-    key
+    key,
   ) {
     super(key);
 
@@ -1418,6 +1452,47 @@ class Log extends Model {
   }
 }
 
+const DEFAULT_POOP_COLOR = "#d4a017";
+
+class Poop extends Log {
+  constructor(data = {}, key) {
+    super(data, key);
+    this.type = "poop";
+    this.color = data.color || DEFAULT_POOP_COLOR;
+  }
+}
+
+class PoopView extends BaseView {
+  async getAll(data, extras) {
+    data.type = "Poop";
+    data.header = "Poops";
+
+    return super.getAll(data, extras);
+  }
+
+  async get(data, extras) {
+    data.header = "Poop";
+
+    return super.get(data, extras);
+  }
+
+  async create(data, extras) {
+    data.header = "Add a Poop";
+
+    extras.fieldsTemplates = html`<div><label for="color">Colour: <input type="color" id="color" name="color" value="${data.color || DEFAULT_POOP_COLOR}"></label></div>`;
+
+    return super.create(data, extras);
+  }
+
+  async edit(data, extras) {
+    data.header = "Update a Poop";
+
+    extras.fieldsTemplates = html`<div><label for="color">Colour: <input type="color" id="color" form="editForm" name="color" value="${data.color || DEFAULT_POOP_COLOR}"></label></div>`;
+
+    return super.edit(data, extras);
+  }
+}
+
 class Feed extends Log {
   constructor(data = {}, key) {
     super({ ...data, ...{ isDuration: true } }, key);
@@ -1439,15 +1514,7 @@ class Wee extends Log {
   }
 }
 
-class Poop extends Log {
-  constructor(data = {}, key) {
-    super(data, key);
-    this.type = "poop";
-    this.color = data.color;
-  }
-}
-
-var version = "1.0.6";
+var version = "1.0.7";
 
 // This will be a server only route;
 class StaticController extends Controller {
@@ -1480,19 +1547,19 @@ const app = new App();
 
 app.registerRoute(
   IndexController.route,
-  new IndexController(new IndexView(), Log)
+  new IndexController(new IndexView(), Log),
 );
 app.registerRoute(
   FeedController.route,
-  new FeedController(new FeedView(), Feed)
+  new FeedController(new FeedView(), Feed),
 );
 app.registerRoute(
   SleepController.route,
-  new SleepController(new SleepView(), Sleep)
+  new SleepController(new SleepView(), Sleep),
 );
 app.registerRoute(
   PoopController.route,
-  new PoopController(new PoopView(), Poop)
+  new PoopController(new PoopView(), Poop),
 );
 app.registerRoute(WeeController.route, new WeeController(new WeeView(), Wee));
 app.registerRoute(StaticController.route, new StaticController());
@@ -1532,7 +1599,7 @@ self.onfetch = (event) => {
             },
           };
           return new Response(ex.toString(), options);
-        })
+        }),
     );
   }
 
@@ -1544,17 +1611,20 @@ self.oninstall = (event) => {
   event.waitUntil(
     caches.open(version).then((cache) => {
       return cache.addAll(Object.values(assets));
-    })
+    }),
   );
   self.skipWaiting();
 };
 
 self.onactivate = (event) => {
-  const result = clients.claim()
-    .then(_ => caches.keys())
-    .then(cacheKeys => {
+  const result = clients
+    .claim()
+    .then((_) => caches.keys())
+    .then((cacheKeys) => {
       if (!!cacheKeys) {
-        const cachesToDelete = cacheKeys.filter(cacheKey => cacheKey != version).map(cacheKey => caches.delete(cacheKey));
+        const cachesToDelete = cacheKeys
+          .filter((cacheKey) => cacheKey != version)
+          .map((cacheKey) => caches.delete(cacheKey));
         return Promise.all(cachesToDelete);
       }
     });

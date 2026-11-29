@@ -2,6 +2,7 @@ import { head } from "./partials/head.js";
 import { body } from "./partials/body.js";
 import html from "./lib/florawg.js";
 import { aggregate } from "./helpers/aggregate.js";
+import { sanitize } from "./helpers/sanitize.js";
 import { correctISOTime, getDate, getTime } from "./helpers/timezone.js";
 import { assets } from "../assets.js";
 
@@ -10,10 +11,6 @@ if ("navigator" in globalThis === false) {
     language: "en-GB",
   };
 }
-
-const sanitize = (input = "") => {
-  return input.replace("<", "&lt;").replace(">", "&gt;");
-};
 
 export class BaseView {
   async getAll(data, extras) {
@@ -44,19 +41,20 @@ export class BaseView {
             : ""}
           <div>
             Start time:
-            ${extras.notFound == false
+            ${extras.notFound == false && data.startTime
               ? data.startTime.toLocaleString(lang, options)
               : ""}
           </div>
           <div>
             End time:
             ${!!data.endTime ? data.endTime.toLocaleString(lang, options) : ""}
-          </div>`
-      )
+          </div>`,
+      ),
     )}`;
   }
 
   async create(data, extras) {
+    const nowLocal = correctISOTime(new Date());
     return html`${head(
       data,
       body(
@@ -69,35 +67,43 @@ export class BaseView {
                 >Start time:
                 <input
                   type="date"
+                  id="startDate"
                   name="startDate"
                   pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
                   placeholder="YYYY-MM-DD"
-                  value="${getDate(correctISOTime(new Date()))}"
+                  required
+                  value="${getDate(nowLocal)}"
                 />
                 <input
                   type="time"
+                  id="startTime"
                   name="startTime"
+                  aria-label="Start time"
                   pattern="[0-9]{2}:[0-9]{2}"
                   placeholder="HH:MM"
-                  value="${getTime(correctISOTime(new Date()))}"
+                  required
+                  value="${getTime(nowLocal)}"
                 />
               </label>
             </div>
             ${!!extras.fieldsTemplates ? extras.fieldsTemplates : undefined}
             <div class="notes">
               <label for="notes">Notes:</label>
-              <textarea name="notes"></textarea>
+              <textarea id="notes" name="notes"></textarea>
             </div>
             <div class="controls">
               <input type="submit" value="Save" />
             </div>
           </form>
-        </div>`
-      )
+        </div>`,
+      ),
     )}`;
   }
 
   async edit(data, extras) {
+    const startLocal = correctISOTime(
+      extras.notFound == false ? data.startTime : undefined,
+    );
     return html`${head(
       data,
       body(
@@ -114,6 +120,7 @@ export class BaseView {
               method="POST"
               id="deleteForm"
               action="/${data.type}s/${data.id}/delete"
+              data-confirm="Are you sure you want to delete this ${data.type}?"
             >
               <input
                 type="hidden"
@@ -138,40 +145,48 @@ export class BaseView {
                   >Start time:
                   <input
                     type="date"
+                    id="startDate"
                     name="startDate"
                     form="editForm"
-                    value="${getDate(
-                      correctISOTime(
-                        extras.notFound == false ? data.startTime : undefined
-                      )
-                    )}"
+                    required
+                    value="${getDate(startLocal)}"
                   />
                   <input
                     type="time"
+                    id="startTime"
                     name="startTime"
+                    aria-label="Start time"
                     form="editForm"
-                    value="${getTime(
-                      correctISOTime(
-                        extras.notFound == false ? data.startTime : undefined
-                      )
-                    )}"
+                    required
+                    value="${getTime(startLocal)}"
                   />
                 </label>
               </div>
               ${!!extras.fieldsTemplates ? extras.fieldsTemplates : undefined}
               <div class="notes">
                 <label for="notes">Notes:</label>
-                <textarea name="notes"></textarea>
+                <textarea id="notes" form="editForm" name="notes">
+${sanitize(data.notes)}</textarea
+                >
               </div>
               <div class="controls">
-                <button form="deleteForm" class="delete">
-                  <img src="${assets["/images/icons/ui/delete_24px.svg"]}" />
+                <button
+                  type="submit"
+                  form="deleteForm"
+                  class="delete"
+                  title="Delete ${data.type}"
+                  aria-label="Delete ${data.type}"
+                >
+                  <img
+                    src="${assets["/images/icons/ui/delete_24px.svg"]}"
+                    alt=""
+                  />
                 </button>
                 <input type="submit" form="editForm" value="Save" />
               </div>
             </div>
-          </div> `
-      )
+          </div> `,
+      ),
     )}`;
   }
 }

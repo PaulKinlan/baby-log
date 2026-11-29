@@ -37,14 +37,14 @@ export const aggregate = (items, extras) => {
             ${Object.entries(dayAggregate)
               .map(([key, value]) => `${value} ${key}${value > 1 ? "s" : ""}`)
               .join(", ")}
-          </div>`
+          </div>`,
         );
         templates.push(
           html`<div>
             ${Object.entries(timeAggregate)
               .map(([key, value]) => `${calculateDuration(value)} ${key}ing`)
               .join(", ")}
-          </div>`
+          </div>`,
         );
 
         dayAggregate = {};
@@ -62,41 +62,53 @@ export const aggregate = (items, extras) => {
       timeAggregate[item.type] += item.duration;
     }
 
-    templates.push(html`<div class="row">
-      <img
-        src="${assets[
-          `/images/icons/${item.type}/res/mipmap-xxhdpi/${item.type}.png`
-        ]}"
-        alt="${item.type}"
-      /><span>
-        ${item.startTime.toLocaleTimeString(navigator.language, {
-          hour: "numeric",
-          minute: "numeric",
-        })}
-        ${item.isDuration
-          ? `- ${calculateDuration(item.duration)} ${
-              item.hasFinished === false ? `(Still ${item.type}ing)` : ``
-            } `
-          : ``}
-      </span>
-      <a
-        href="/${item.type}s/${item.id}/edit"
-        class="edit row"
-        title="Edit ${item.type} (${item.startTime})"
-      >
-        <img src="${assets["/images/icons/ui/edit_24px.svg"]}" /></a
-      ><button class="delete row" form="deleteForm${item.id}">
-        <img src="${assets["/images/icons/ui/delete_24px.svg"]}" />
-      </button>
-      <form
-        id="deleteForm${item.id}"
-        class="deleteForm"
-        method="POST"
-        action="/${item.type}s/${item.id}/delete"
-      >
-        <input type="hidden" name="return-url" value="${extras.referrer}" />
-      </form>
-    </div>`);
+    const formattedTime = item.startTime.toLocaleTimeString(lang, {
+      hour: "numeric",
+      minute: "numeric",
+    });
+
+    templates.push(
+      html`<div class="row">
+        <img
+          src="${assets[
+            `/images/icons/${item.type}/res/mipmap-xxhdpi/${item.type}.png`
+          ]}"
+          alt="${item.type}"
+        /><span>
+          ${formattedTime}
+          ${item.isDuration
+            ? `- ${calculateDuration(item.duration)} ${
+                item.hasFinished === false ? `(Still ${item.type}ing)` : ``
+              } `
+            : ``}
+        </span>
+        <a
+          href="/${item.type}s/${item.id}/edit"
+          class="edit row"
+          title="Edit ${item.type} (${item.startTime})"
+          aria-label="Edit ${item.type} (${formattedTime})"
+        >
+          <img src="${assets["/images/icons/ui/edit_24px.svg"]}" alt="" /></a
+        ><button
+          type="submit"
+          class="delete row"
+          form="deleteForm${item.id}"
+          title="Delete ${item.type}"
+          aria-label="Delete ${item.type} (${formattedTime})"
+        >
+          <img src="${assets["/images/icons/ui/delete_24px.svg"]}" alt="" />
+        </button>
+        <form
+          id="deleteForm${item.id}"
+          class="deleteForm"
+          method="POST"
+          action="/${item.type}s/${item.id}/delete"
+          data-confirm="Are you sure you want to delete this ${item.type}?"
+        >
+          <input type="hidden" name="return-url" value="${extras.referrer}" />
+        </form>
+      </div>`,
+    );
   }
   // Add a final aggregate.
   templates.push(
@@ -104,14 +116,14 @@ export const aggregate = (items, extras) => {
       ${Object.entries(dayAggregate)
         .map(([key, value]) => `${value} ${key}${value > 1 ? "s" : ""}`)
         .join(", ")}
-    </div>`
+    </div>`,
   );
   templates.push(
     html`<div>
       ${Object.entries(timeAggregate)
         .map(([key, value]) => `${calculateDuration(value)} ${key}ing`)
         .join(", ")}
-    </div>`
+    </div>`,
   );
 
   return templates;

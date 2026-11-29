@@ -46,7 +46,15 @@ export class Controller {
   }
 
   redirect(url) {
-    return Response.redirect(url, "302");
+    if (typeof self !== "undefined" && self.location) {
+      return Response.redirect(new URL(url, self.location.href).href, 302);
+    }
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: url,
+      },
+    });
   }
 
   create(url) {

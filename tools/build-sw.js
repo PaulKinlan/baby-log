@@ -31,12 +31,12 @@ let process = async (directory, origin, root, ignore) => {
       file.isFile() &&
       findAny(ignore, path.join(directory.replace(root, "/"), file.name)) ==
         false &&
-      file.name.startsWith(".") === false
+      file.name.startsWith(".") === false,
   );
 
   // Process the results
   files.forEach((file) =>
-    urls.add(path.join(directory.replace(root, "/"), file.name))
+    urls.add(path.join(directory.replace(root, "/"), file.name)),
   );
 
   for (let directory of directories) {
@@ -54,7 +54,7 @@ const go = async (directories, origin, ignore) => {
       directory,
       origin,
       directory,
-      ignore.map((i) => new RegExp(i))
+      ignore.map((i) => new RegExp(i)),
     );
     urls = new Set([...urls, ...newUrls]);
   }

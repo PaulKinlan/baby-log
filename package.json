@@ -1,36 +1,35 @@
 {
   "name": "baby-log",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Baby Logger Web App",
-  "main": "sever/server.js",
+  "main": "server/server.js",
   "scripts": {
-    "build:clean": "rm -rf build/",
-    "build:copy": "mkdir -p build/client/ && cp -R client/ build/",
+    "build:clean": "node -e \"import('fs').then(fs => fs.rmSync('build', { recursive: true, force: true }))\"",
+    "build:copy": "node -e \"import('fs').then(fs => fs.cpSync('client', 'build/client', { recursive: true }))\"",
     "build:client": "rollup -c client.rollup.config.js",
     "build:service-worker": "rollup -c service-worker.rollup.config.js",
     "build": "npm run build:clean && npm run build:copy && npm run build:service-worker && npm run build:client",
     "start": "node server/server.js",
-    "fmt": "prettier --write 'controllers/**/*.{js,json}' 'views/**/*.{js,json}' 'models/**/*.{js,json}' 'tools/**/*.{js,json}' 'client/**/*.{js,json,css}'",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "fmt": "prettier --write 'controllers/**/*.{js,json}' 'views/**/*.{js,json}' 'models/**/*.{js,json}' 'tools/**/*.{js,json}' 'client/**/*.{js,json,css}' 'server/**/*.js' 'test/**/*.js'",
+    "test": "node --test"
   },
   "author": "Paul Kinlan",
   "license": "Apache2",
   "type": "module",
   "dependencies": {
-    "@google-cloud/debug-agent": "^5.0.0",
-    "@rollup/plugin-json": "^4.1.0",
-    "arg": "^4.1.3",
-    "hasha": "^5.2.0",
-    "mime": "^2.4.6",
-    "node-fetch": "^2.6.1",
-    "rollup": "^2.13.1",
-    "rollup-plugin-minify-html-literals": "^1.2.4",
-    "rollup-plugin-terser": "^6.1.0"
+    "@rollup/plugin-json": "^6.1.0",
+    "arg": "^5.0.2",
+    "hasha": "^5.2.2",
+    "mime": "^3.0.0",
+    "node-fetch": "^2.7.0",
+    "rollup": "^2.80.0",
+    "rollup-plugin-minify-html-literals": "^1.2.6",
+    "rollup-plugin-terser": "^7.0.2"
   },
   "engines": {
-    "node": "13.0.0"
+    "node": ">=20.0.0"
   },
   "devDependencies": {
-    "prettier": "^2.0.5"
+    "prettier": "^3.6.2"
   }
 }
